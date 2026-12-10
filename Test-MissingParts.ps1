@@ -15,6 +15,11 @@ try {
     if ($xml.INVENTORY.ITEM.MINQTY -ne '2' -or $xml.INVENTORY.ITEM.REMARKS -ne 'Keep' -or $xml.INVENTORY.ITEM.QTYFILLED) { throw 'Incorrect exported lot' }
     $null = pwsh -NoProfile -File $command @params 2>$null
     if ($LASTEXITCODE -ne 1) { throw 'Overwrite accepted' }
+    [IO.File]::Delete((Join-Path $dir 'result.xml'))
+    $converted = (Get-Content stock.xml -Raw).Replace('<QTY>','<MINQTY>').Replace('</QTY>','</MINQTY>')
+    Set-Content stock.xml $converted
+    $result = pwsh -NoProfile -File $command @params -StockQuantityField MINQTY | ConvertFrom-Json
+    if ($LASTEXITCODE -or $result.stillNeeded -ne 2) { throw 'MINQTY stock allocation failed' }
     'Passed allocation, quantity, metadata and overwrite checks.'
 } finally {
     Pop-Location

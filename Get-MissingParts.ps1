@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Wanted,
     [Parameter(Mandatory)][string]$Stock,
-    [Parameter(Mandatory)][string]$OutputFile
+    [Parameter(Mandatory)][string]$OutputFile,
+    [ValidateSet('QTY','MINQTY')][string]$StockQuantityField = 'QTY'
 )
 $ErrorActionPreference = 'Stop'
 function Read-Inventory([string]$File) {
@@ -19,10 +20,13 @@ function Get-Count([string]$Value, [string]$Field) {
     return [long]$Value
 }
 function Get-PartKey($Item) {
-    if (!$Item.ITEMTYPE -or !$Item.ITEMID -or [string]$Item.COLOR -notmatch '^[0-9]+$') {
-        throw 'Each lot needs ITEMTYPE, ITEMID and an explicit numeric COLOR.'
+    $color = [string]$Item.COLOR
+    if ($Item.ITEMTYPE -eq 'M') { $color = '' }
+    elseif ($color -and $color -notmatch '^[0-9]+$') { throw "Invalid COLOR for $($Item.ITEMID)" }
+    if (!$Item.ITEMTYPE -or !$Item.ITEMID) {
+        throw 'Each lot needs ITEMTYPE and ITEMID.'
     }
-    return ConvertTo-Json -Compress -InputObject @([string]$Item.ITEMTYPE,[string]$Item.ITEMID,[string]$Item.COLOR)
+    return ConvertTo-Json -Compress -InputObject @([string]$Item.ITEMTYPE,[string]$Item.ITEMID,$color)
 }
 try {
     $doc = Read-Inventory $Wanted
@@ -33,7 +37,7 @@ try {
         $condition = [string]$lot.CONDITION
         if ($condition -notin 'N','U','') { throw "Unknown stock condition $condition" }
         if (!$pool.ContainsKey($key)) { $pool[$key] = @{} }
-        $pool[$key][$condition] += Get-Count $lot.QTY 'stock QTY'
+        $pool[$key][$condition] += Get-Count $lot.$StockQuantityField "stock $StockQuantityField"
     }
     $filled = 0L
     $missing = 0L
